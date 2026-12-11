@@ -1,0 +1,41 @@
+# Sandbox test of GitHub's behaviour only. Made-up values, no action, no secret, no cloud.
+# Question: while the second job waits for approval, can the reviewer see what the first job printed?
+# Optional questions: does a run that waits for approval hold the concurrency group; does the second job read the
+# environment variable MADE_UP_VALUE when it starts (also on a re-run)?
+name: two-job-approval-test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: two-job-approval-test
+  cancel-in-progress: false
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    environment: sandbox
+    outputs:
+      settings_sha256: ${{ steps.settings.outputs.sha256 }}
+    steps:
+      - name: Print made-up settings
+        id: settings
+        env:
+          MADE_UP: ${{ vars.MADE_UP_VALUE }}
+        run: |
+          printf 'project: made-up-project\nstate bucket: made-up-bucket\nmade-up value: %s\n' "$MADE_UP" > "$RUNNER_TEMP/settings.txt"
+          cat "$RUNNER_TEMP/settings.txt"
+          { echo "Made-up execution settings"; echo; echo '```'; cat "$RUNNER_TEMP/settings.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/settings.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+  plan:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: sandbox
+    steps:
+      - name: Compare the settings with those of the first job
+        env:
+          EXPECTED: ${{ needs.checks.outputs.settings_sha256 }}
+          MADE_UP: ${{ vars.MADE_UP_VALUE }}
+        run: |
+          printf 'project: made-up-project\nstate bucket: made-up-bucket\nmade-up value: %s\n' "$MADE_UP" > "$RUNNER_TEMP/settings.txt"
+          test "$(sha256sum "$RUNNER_TEMP/settings.txt" | cut -d' ' -f1)" = "$EXPECTED"
+          echo "The settings equal those printed by the first job."
